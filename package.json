@@ -1,6 +1,6 @@
 {
   "name": "ikimasu-agent",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "ikimasu_s のローカル実行プログラム（ikimasu-agent.exe / ikimasu-agent-window.exe）のソース",
   "license": "MIT",

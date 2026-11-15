@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getAsset } from "node:sea";
@@ -72,35 +72,38 @@ export interface OpenOwnWindowOptions {
   // テストで差し替える
   isSea?: () => boolean;
   getAsset?: (key: string) => ArrayBuffer;
-  // 書かれているファイルの大きさ。無ければ undefined
-  fileSize?: (file: string) => number | undefined;
+  // 書かれているファイルの中身。無いか読めなければ undefined（D236）
+  readExisting?: (file: string) => Uint8Array | undefined;
   writeFile?: (file: string, data: Uint8Array) => void;
   mkdir?: (dir: string) => void;
   hostDevDir?: () => string;
   spawn?: SpawnLike;
 }
 
-function existingFileSize(file: string): number | undefined {
+function readExistingFile(file: string): Uint8Array | undefined {
   try {
-    const stat = statSync(file);
-    return stat.isFile() ? stat.size : undefined;
+    return statSync(file).isFile() ? readFileSync(file) : undefined;
   } catch {
     return undefined;
   }
 }
 
-// assets から extractDir へ書き出す。同じ大きさのファイルがそろっていれば書き出さない（D33）。書き出したファイル名を返す
+// assets から extractDir へ書き出す。中身が assets とバイト単位で一致するファイルがそろっていれば書き出さない（D33 / D236）。
+// 1つでも無い・読めない・違うときは4ファイルすべてを書き直す。書き出したファイル名を返す
 export function extractHostFiles(
   extractDir: string,
-  options: Pick<OpenOwnWindowOptions, "getAsset" | "fileSize" | "writeFile" | "mkdir"> = {},
+  options: Pick<OpenOwnWindowOptions, "getAsset" | "readExisting" | "writeFile" | "mkdir"> = {},
 ): string[] {
   const read = options.getAsset ?? ((key: string) => getAsset(key));
-  const size = options.fileSize ?? existingFileSize;
+  const readExisting = options.readExisting ?? readExistingFile;
   const write = options.writeFile ?? ((file: string, data: Uint8Array) => writeFileSync(file, data));
   const mkdir = options.mkdir ?? ((dir: string) => void mkdirSync(dir, { recursive: true }));
 
   const assets = WINDOW_HOST_FILES.map((name) => ({ name, data: new Uint8Array(read(name)) }));
-  const complete = assets.every(({ name, data }) => size(path.win32.join(extractDir, name)) === data.byteLength);
+  const complete = assets.every(({ name, data }) => {
+    const current = readExisting(path.win32.join(extractDir, name));
+    return current !== undefined && Buffer.from(data).equals(Buffer.from(current));
+  });
   if (complete) return [];
   mkdir(extractDir);
   for (const { name, data } of assets) write(path.win32.join(extractDir, name), data);
