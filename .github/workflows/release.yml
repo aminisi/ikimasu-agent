@@ -1,0 +1,90 @@
+# ikimasu-agent.exe と ikimasu-agent-window.exe を作る。
+# - 手動実行（Actions の画面の Run workflow）: build だけが動き、2つの exe と SHA256SUMS.txt を成果物 ikimasu-agent-exe として7日間残す。Release は作らない
+# - v で始まるタグの push: build の後に release が動き、下書きの Release に4ファイルを添付する。公開は Releases の画面で手で行う
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.17.0"
+
+      - name: タグと package.json の版の確かめ
+        if: github.ref_type == 'tag'
+        run: |
+          node -e "const want='v'+require('./package.json').version; const tag=process.env.GITHUB_REF_NAME; if (tag !== want) { console.error('タグ '+tag+' と package.json の版 '+want+' が違います'); process.exit(1); } console.log('タグ '+tag);"
+
+      - name: node の版と THIRD_PARTY_NOTICES.md の確かめ
+        run: |
+          node -e "const m=/^## Node\.js (\S+)/m.exec(require('fs').readFileSync('THIRD_PARTY_NOTICES.md','utf8')); const head=m ? m[1] : '(見出しなし)'; if (head !== process.version) { console.error('node の版 '+process.version+' と THIRD_PARTY_NOTICES.md の Node.js の版 '+head+' が違います'); process.exit(1); } console.log('node '+process.version);"
+
+      - name: npm ci
+        run: npm ci
+
+      - name: npm run build:agent
+        run: npm run build:agent
+
+      - name: npm run build:agent-window
+        run: npm run build:agent-window
+
+      - name: SHA256SUMS.txt を作る
+        run: |
+          node -e "const fs=require('fs'); const crypto=require('crypto'); const names=['ikimasu-agent.exe','ikimasu-agent-window.exe']; const lines=names.map((n) => crypto.createHash('sha256').update(fs.readFileSync('dist/agent/'+n)).digest('hex')+'  '+n+'\n'); fs.writeFileSync('dist/agent/SHA256SUMS.txt', lines.join('')); process.stdout.write(lines.join(''));"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ikimasu-agent-exe
+          path: |
+            dist/agent/ikimasu-agent.exe
+            dist/agent/ikimasu-agent-window.exe
+            dist/agent/SHA256SUMS.txt
+          retention-days: 7
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: ikimasu-agent-exe
+          path: dist/agent
+
+      - name: 下書きの Release に添付する
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: 同梱する第三者のソフトウェアのライセンス文は、添付の THIRD_PARTY_NOTICES.md にあります。2つの exe の SHA-256 は、添付の SHA256SUMS.txt にあります。
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $files = @('dist/agent/ikimasu-agent.exe', 'dist/agent/ikimasu-agent-window.exe', 'THIRD_PARTY_NOTICES.md', 'dist/agent/SHA256SUMS.txt')
+          $isDraft = gh release view $tag --json isDraft --jq .isDraft
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag @files --draft --verify-tag --title "ikimasu-agent $tag" --notes $env:NOTES
+          } elseif ($isDraft -eq 'true') {
+            gh release upload $tag @files --clobber
+          } else {
+            Write-Output "Release $tag は公開済みなので、何も添付せずに止まります（公開済みの Release は書き換えません）"
+            exit 1
+          }
+          exit $LASTEXITCODE

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    窓のプログラム ikimasu-window.exe（D33）。独自の窓の版のローカル実行プログラムが exe の assets から取り出して起こす。
+    .NET Framework 4.8 の WinForms。Windows 11 に最初から入っている .NET Framework で動き、.NET 本体を抱えない。
+    作り方: dotnet build src/window-host -c Release（dotnet の SDK が要る。README.md の「作り方」）
+    net48 の参照アセンブリは NuGet の Microsoft.NETFramework.ReferenceAssemblies から取るので、Developer Pack は要らない。
+    作りは T51 のスパイク（spikes/webview2-window/host/）を写したもの。実測は Vault の CTX - WebView2。
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- x64 に固定すると WebView2Loader.dll が出力の根に置かれる（AnyCPU だと runtimes\win-x64\native\ の下になる） -->
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>ikimasu-window</AssemblyName>
+    <RootNamespace>IkimasuWindow</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>bin\</OutputPath>
+    <DebugType>none</DebugType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 版を固定する（T51 で実測した WebView2 の実行部品 154.0.4258.62 と同じ世代の SDK） -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,16 @@
+{
+  "main": "dist/agent/agent.cjs",
+  "output": "dist/agent/sea-prep.blob",
+  "disableExperimentalSEAWarning": true,
+  "useCodeCache": false,
+  "useSnapshot": false,
+  "assets": {
+    "index.html": "src/agent/public/index.html",
+    "index.js": "src/agent/public/index.js",
+    "view.js": "src/agent/public/view.js",
+    "tag-input.js": "src/agent/public/tag-input.js",
+    "mission-panel.js": "src/agent/public/mission-panel.js",
+    "obs-template-panel.js": "src/agent/public/obs-template-panel.js",
+    "display-names.js": "src/agent/public/display-names.js"
+  }
+}

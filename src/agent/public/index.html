@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ikimasu_s ローカル実行プログラム</title>
+    <style>
+      /* ui-tokens:begin */
+      :root {
+        --color-bg: #F2F4F6;        /* page background (chi) */
+        --color-surface: #FFFFFF;   /* panels, inputs, table rows (men) */
+        --color-text: #1C2330;      /* body text (sumi) */
+        --color-muted: #586474;     /* secondary text, hints, borders (nezumi) */
+        --color-accent: #1F4C8F;    /* emphasis, primary button, links (ai) */
+        --color-danger: #A3243B;    /* warnings, failures (enji) */
+        --color-focus: #1F4C8F;     /* focus outline (ai) */
+        --font-body: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo UI", Meiryo, sans-serif; /* Japanese fonts bundled with Windows; no web fonts */
+        --font-mono: Consolas, "BIZ UDGothic", monospace; /* OBS display URL field only, to tell l/1 and O/0 apart; Windows fonts */
+        --font-size-1: 14px; --font-size-2: 16px; --font-size-3: 18px; --font-size-4: 21px; --font-size-5: 24px;
+        --space-1: 4px; --space-2: 8px; --space-3: 16px; --space-4: 24px; --space-5: 40px;
+      }
+      :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+      /* ui-tokens:end */
+      /* docs/ui-design-plan.md: one column, sections split by a rule and spacing (no boxes) */
+      body {
+        font-family: var(--font-body); color: var(--color-text); background: var(--color-bg);
+        font-size: var(--font-size-2); line-height: 1.7;
+        margin: 0; padding: var(--space-4) var(--space-3) var(--space-5);
+      }
+      h1 { font-size: var(--font-size-4); font-weight: bold; line-height: 1.35; margin: 0 0 var(--space-2); }
+      h2 { font-size: var(--font-size-3); font-weight: bold; line-height: 1.4; margin: 0 0 var(--space-2); }
+      p { margin: 0 0 var(--space-2); max-width: 40em; }
+      section { margin-top: var(--space-4); }
+      section + section {
+        padding-top: var(--space-4);
+        border-top: 1px solid color-mix(in srgb, var(--color-muted) 30%, var(--color-surface));
+      }
+      fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+
+      /* status: the one emphasized place on this page */
+      .state { color: var(--color-muted); }
+      .state strong { font-size: var(--font-size-5); font-weight: bold; line-height: 1.4; color: var(--color-text); }
+      .slot { color: var(--color-muted); }
+      .slot span { color: var(--color-text); font-variant-numeric: tabular-nums; }
+      .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-2); }
+
+      .notice { color: var(--color-danger); }
+      .notice:empty, .send-result:empty { display: none; }
+      .send-result { margin-top: var(--space-2); }
+      .hint { margin: var(--space-1) 0 0; font-size: var(--font-size-1); line-height: 1.6; color: var(--color-muted); }
+
+      /* form parts: label on its own line, control below */
+      .comment-label, .tags-label, .stream-url-label, .recruit-max-players-label { display: block; margin-top: var(--space-3); }
+      .comment-label:first-child { margin-top: 0; }
+      .check { display: block; margin-top: var(--space-2); }
+      .check:first-child { margin-top: 0; }
+      .check[hidden] { display: none; }
+      .check + br { display: none; }
+      .conditions { margin-left: var(--space-4); }
+      .conditions label { display: block; }
+      input, select, button { font: inherit; color: var(--color-text); }
+      input[type="text"], input[type="url"], select {
+        box-sizing: border-box; min-height: 40px; margin-top: var(--space-1);
+        padding: var(--space-1) var(--space-2);
+        background: var(--color-surface); border: 1px solid var(--color-muted); border-radius: 4px;
+      }
+      .comment, .stream-url, .obs-url { display: block; width: 100%; max-width: 40rem; }
+      .obs-url { font-family: var(--font-mono); }
+      select { display: block; }
+      input::placeholder { color: var(--color-muted); }
+
+      button {
+        min-height: 40px; padding: var(--space-1) var(--space-3);
+        background: var(--color-surface); border: 1px solid var(--color-muted); border-radius: 4px; cursor: pointer;
+      }
+      button.primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-surface); }
+      button:disabled { color: var(--color-muted); cursor: default; }
+      #extras-save { margin-top: var(--space-3); }
+
+      /* tag input built by tag-input.js */
+      .tag-list { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-1) 0 0; padding: 0; }
+      .tag-list:empty { display: none; }
+      .tag-chip {
+        display: inline-flex; align-items: center; gap: var(--space-1); padding-left: var(--space-2);
+        background: var(--color-surface); border: 1px solid var(--color-muted); border-radius: 4px;
+      }
+      .tag-remove { min-height: 0; padding: 0 var(--space-2); border: 0; background: transparent; }
+      .tag-input-field { display: block; width: 100%; max-width: 40rem; }
+      .tag-candidates { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; }
+      .tag-candidates[hidden] { display: none; }
+
+      /* missions panel built by mission-panel.js (D83): same rules as the list page and the drop page (D82) */
+      /* one mission per line with a rule between lines; the rule uses the same color as section + section (D102) */
+      .mission-list { list-style: none; display: flex; flex-direction: column; margin: 0; padding: 0; }
+      .mission-list[hidden] { display: none; }
+      .mission-item { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; min-width: 0; }
+      .mission-item + .mission-item { border-top: 1px solid color-mix(in srgb, var(--color-muted) 30%, var(--color-surface)); }
+      .mission-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+      .mission-controls { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+      .mission-record { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-2); min-width: 11em; }
+      .mission-done[aria-pressed="true"], .mission-enable[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-surface); }
+      .mission-remaining { font-variant-numeric: tabular-nums; }
+      /* before the first operation the initial values are shown faded (D82 Conditions) */
+      .mission-initial .mission-done, .mission-initial .mission-remaining { color: var(--color-muted); }
+      /* a disabled mission keeps its row; everything but the switch is faded and the frozen values stay (D88, D102) */
+      .mission-item[data-disabled="true"] .mission-label, .mission-item[data-disabled="true"] .mission-record { opacity: 0.5; }
+      .mission-unavailable { margin: 0; color: var(--color-muted); }
+
+      dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: 0; }
+      dt { color: var(--color-muted); }
+      dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+      dd ul { margin: 0; padding-left: var(--space-4); }
+
+      /* streamer login (D123, D126): the pass phrase shown while waiting for approval, typed into the browser's approval page */
+      .streamer-guide { font-weight: bold; }
+      .streamer-code { display: inline-block; padding: var(--space-1) var(--space-3); border: 2px solid var(--color-accent); border-radius: 4px; background: var(--color-surface); font-size: var(--font-size-5); font-weight: bold; letter-spacing: 0.12em; }
+      .streamer-verify-url { overflow-wrap: anywhere; font-size: var(--font-size-1); color: var(--color-muted); }
+      [data-field="streamer-notice"]:not(:empty) { color: var(--color-danger); }
+      .obs-row { margin-top: var(--space-3); max-width: none; }
+      .obs-row .actions { margin-bottom: 0; }
+      [data-field="obs-result"]:not(:empty) { animation: fade-in 150ms ease-out; }
+      @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+      /* OBS template editor built by obs-template-panel.js (D95 / D100): same rules as the drop page (src/web/eelog.html) */
+      .obs-template-panel { margin-top: var(--space-4); }
+      .obs-template-heading { margin: 0 0 var(--space-1); font-size: var(--font-size-2); font-weight: bold; line-height: 1.4; }
+      .obs-template-hint, .obs-template-fields { font-size: var(--font-size-1); line-height: 1.6; color: var(--color-muted); }
+      .obs-template-field { display: block; margin-top: var(--space-2); }
+      .obs-template-field > textarea { display: block; box-sizing: border-box; width: 100%; max-width: 40rem; margin-top: var(--space-1); padding: var(--space-1) var(--space-2); border: 1px solid var(--color-muted); border-radius: 4px; background: var(--color-surface); color: var(--color-text); font-family: var(--font-mono); font-size: var(--font-size-1); resize: vertical; }
+      .obs-template-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+      .obs-template-status, .obs-template-result, .obs-template-warning, .obs-template-reasons, .obs-template-fields { margin-top: var(--space-2); }
+      .obs-template-result:empty, .obs-template-warning:empty { display: none; }
+      .obs-template-warning { color: var(--color-danger); }
+      .obs-template-reasons { padding-left: var(--space-3); border-left: 4px solid var(--color-danger); }
+      .obs-template-reason-list { margin: 0; padding-left: var(--space-4); overflow-wrap: anywhere; }
+      .obs-template-field-names { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 var(--space-3); margin: var(--space-1) 0 0; }
+      .obs-template-field-names dt { font-family: var(--font-mono); color: var(--color-text); }
+      .obs-template-field-names dd { margin: 0; }
+      .obs-publish, .obs-shared { margin-top: var(--space-4); }
+      .obs-publish-heading, .obs-shared-heading { margin: 0 0 var(--space-1); font-size: var(--font-size-2); font-weight: bold; line-height: 1.4; }
+      .obs-publish-note, .obs-publish-published-name { font-size: var(--font-size-1); line-height: 1.6; color: var(--color-muted); }
+      .obs-publish-published, .obs-publish-name-field, .obs-publish-locked, .obs-publish-result, .obs-publish-warning { margin-top: var(--space-2); }
+      .obs-publish-name-field { display: block; }
+      .obs-publish-name { display: block; width: 100%; max-width: 24rem; margin-top: var(--space-1); }
+      .obs-publish-result:empty, .obs-publish-warning:empty, .obs-shared-list-message:empty, .obs-shared-message:empty { display: none; }
+      .obs-publish-warning, .obs-shared-warning, .obs-shared-consent-warning, .obs-shared-overwrite-warning { color: var(--color-danger); }
+      .obs-shared-body { margin-top: var(--space-2); }
+      .obs-shared-warning, .obs-shared-consent-warning, .obs-shared-overwrite-warning { padding-left: var(--space-3); border-left: 4px solid var(--color-danger); }
+      .obs-shared-list { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-3) 0 0; padding: 0; }
+      .obs-shared-item { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-2); text-align: left; }
+      .obs-shared-item[aria-pressed="true"] { border-color: var(--color-accent); outline: 2px solid var(--color-accent); }
+      .obs-shared-thumbnail { display: block; max-width: 100%; height: auto; background: var(--color-bg); }
+      .obs-shared-name { font-weight: bold; overflow-wrap: anywhere; max-width: 320px; }
+      .obs-shared-published-at { font-size: var(--font-size-1); color: var(--color-muted); }
+      /* publisher link (D147): outside the item button, on the list and in the content */
+      .obs-shared-publisher { display: inline-block; max-width: 320px; margin-top: var(--space-1); overflow-wrap: anywhere; font-size: var(--font-size-1); }
+      .obs-shared-more, .obs-shared-list-message, .obs-shared-detail, .obs-shared-message { margin-top: var(--space-3); }
+      .obs-shared-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+      .obs-shared-overwrite { margin-top: var(--space-3); }
+      .obs-shared-frame { display: block; max-width: 100%; margin-top: var(--space-1); border: 1px solid var(--color-muted); background: var(--color-surface); }
+      .obs-shared-preview-label { margin-top: var(--space-2); font-size: var(--font-size-1); color: var(--color-muted); }
+      /* edit panel preview (D104): the same rules as the shared template live view */
+      .obs-template-frame { display: block; max-width: 100%; margin-top: var(--space-1); border: 1px solid var(--color-muted); background: var(--color-surface); }
+      .obs-template-preview-label { margin-top: var(--space-2); font-size: var(--font-size-1); color: var(--color-muted); }
+    </style>
+    <script type="module" src="/index.js"></script>
+  </head>
+  <body>
+    <h1>ikimasu_s ローカル実行プログラム</h1>
+    <div id="app">
+      <p class="notice" data-field="notice"></p>
+      <p class="notice" data-field="connection"></p>
+      <section>
+        <h2>配信者のログイン</h2>
+        <p data-field="streamer-status"></p>
+        <div data-field="streamer-pending" hidden>
+          <p class="streamer-guide" data-field="streamer-guide"></p>
+          <p><span class="streamer-code" data-field="streamer-code"></span></p>
+          <p class="hint">打ち込んで「確かめる」を押し、発行からの分数を確かめてから「渡す」を押してください。</p>
+          <p class="streamer-verify-url">ページが開かないときは、このアドレスを既定のブラウザで開いてください: <span data-field="streamer-verify-url"></span></p>
+        </div>
+        <div class="actions">
+          <button type="button" id="streamer-login" class="primary">配信者としてログインする</button>
+          <button type="button" id="streamer-logout">ログアウト</button>
+        </div>
+        <p class="send-result" data-field="streamer-notice"></p>
+      </section>
+      <section>
+        <h2>募集</h2>
+        <p class="state">状態: <strong data-field="state"></strong></p>
+        <p class="slot">募集の枠: <span data-field="recruit-slot"></span></p>
+        <div class="actions">
+          <button type="button" id="start" class="primary">募集する</button>
+          <button type="button" id="stop">止める</button>
+          <!-- 配信者用の動き（D135）。ログインの印があるときだけ view.js の renderMode が出す -->
+          <button type="button" id="close" data-action="close" hidden>募集停止</button>
+          <button type="button" id="visibility" data-action="hide" hidden>一覧に表示しない</button>
+        </div>
+        <p class="send-result" data-field="send-result"></p>
+      </section>
+      <section>
+        <h2>募集に添える情報</h2>
+        <fieldset>
+          <label class="comment-label">ひとことコメント <input type="text" id="comment" class="comment" maxlength="100" /></label>
+          <div class="tags-label">タグ <div id="tags"></div></div>
+          <label class="stream-url-label">自分の配信URL <input type="url" id="stream-url" class="stream-url" placeholder="https://" /></label>
+          <p class="hint">入れると、一覧で参加型配信の代わりにこの募集が表示されます</p>
+          <button type="button" id="extras-save">保存</button>
+        </fieldset>
+        <p class="hint">保存すると、次の書き込みからコメント・タグ・配信URLを募集に載せて送ります</p>
+        <p class="send-result" data-field="extras-result"></p>
+      </section>
+      <section id="mission-panel" class="mission-panel"></section>
+      <section>
+        <h2>EE.log</h2>
+        <dl>
+          <dt>ミッション</dt><dd data-field="mission"></dd>
+          <dt>状態</dt><dd data-field="phase"></dd>
+          <dt>分隊</dt><dd data-field="squad-count"></dd>
+          <dt>名簿</dt><dd><ul data-field="roster"></ul></dd>
+        </dl>
+      </section>
+      <section>
+        <h2>設定</h2>
+        <fieldset>
+          <label class="check"><input type="checkbox" id="auto-return" /> 満員で外した募集を、空きが出たら戻す</label><br />
+          <label class="check"><input type="checkbox" id="auto-start" /> 次の条件を満たしたら自動で募集を始める</label>
+          <div class="conditions" id="conditions"></div>
+          <label class="recruit-max-players-label">募集する最大人数
+            <select id="recruit-max-players">
+              <option value="">分隊の上限のまま</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+            </select>
+          </label>
+          <p class="hint">分隊の上限より少なくすると、この人数で満員として一覧から外します</p>
+        </fieldset>
+        <p class="send-result" data-field="settings-result"></p>
+      </section>
+      <section>
+        <h2>OBS 表示</h2>
+        <p>OBS の「ブラウザ」ソースに次の URL を登録してください。EE.log を読んでいる間、分隊の名簿を含む表示用の情報をサーバへ送ります（最後の送信から10分で消えます）。</p>
+        <p class="notice" data-field="obs-migration">以前の <code>http://127.0.0.1:47651/obs</code> は使えなくなりました。OBS のブラウザソースの URL を次の URL へ差し替えてください。</p>
+        <p class="obs-row">
+          <input type="text" id="obs-url" class="obs-url" readonly aria-label="OBS 表示 URL" />
+          <span class="actions">
+            <button type="button" id="obs-copy">コピー</button>
+            <button type="button" id="obs-regenerate">URL を作り直す</button>
+          </span>
+        </p>
+        <p class="send-result" data-field="obs-result"></p>
+        <section id="obs-template-panel" class="obs-template-panel"></section>
+      </section>
+    </div>
+  </body>
+</html>

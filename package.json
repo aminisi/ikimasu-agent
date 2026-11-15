@@ -1,0 +1,19 @@
+{
+  "name": "ikimasu-agent",
+  "version": "0.2.0",
+  "private": true,
+  "description": "ikimasu_s のローカル実行プログラム（ikimasu-agent.exe / ikimasu-agent-window.exe）のソース",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build:agent": "node scripts/build-agent.mjs",
+    "build:agent-window": "node scripts/build-agent.mjs --variant window"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "postject": "1.0.0-alpha.6"
+  }
+}

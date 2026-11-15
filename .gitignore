@@ -1,0 +1,4 @@
+node_modules/
+dist/
+src/window-host/bin/
+src/window-host/obj/
